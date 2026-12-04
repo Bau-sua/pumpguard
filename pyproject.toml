@@ -12,13 +12,16 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "ipykernel>=6.29",
+    "matplotlib>=3.9",
     "pytest>=8.2",
     "ruff>=0.6",
 ]
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py314"
+extend-exclude = ["notebooks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
