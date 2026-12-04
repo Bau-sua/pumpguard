@@ -149,7 +149,12 @@ Si el dataset fuera un paciente, el EDA es la primera consulta: tomamos signos v
 
 **Analogía:** es revisar si el termómetro está roto antes de decir que el paciente tiene fiebre.
 
-**Resultado observado:** *(pendiente)*
+**Resultado observado:**
+
+- Faltantes: ~1,56% en cada sensor; `operating_hours` sin faltantes.
+- Duplicados por `(equipment_id, timestamp)`: 0.
+- Sensores no negativos. Hay colas largas esperables en temperatura/vibración (picos y equipos muy degradados).
+- Los ceros en corriente y caudal aparecen porque el equipo puede estar detenido, no porque falte información.
 
 ### 7.3 Distribución de fallas
 
@@ -159,7 +164,21 @@ Si el dataset fuera un paciente, el EDA es la primera consulta: tomamos signos v
 
 **Analogía:** si en una escuela solo evaluás matemáticas, no sabés cómo le va al alumno en las otras materias.
 
-**Resultado observado:** *(pendiente)*
+**Resultado observado:**
+
+Distribución de fallas por tipo:
+
+| Tipo | Fallas | Downtime (h) | Costo USD |
+|---|---:|---:|---:|
+| Bearing wear | 27 | 1.078 | 201.543 |
+| Mechanical looseness | 17 | 567 | 107.210 |
+| Lubrication failure | 15 | 334 | 73.352 |
+| Overheating | 15 | 292 | 53.922 |
+| Motor degradation | 12 | 539 | 171.724 |
+| Seal leak | 5 | 83 | 17.838 |
+| Sudden electrical failure | 4 | 75 | 20.581 |
+
+Lectura didáctica: fallas más frecuentes no son necesariamente las más costosas. Por ejemplo, motor degradation tiene menos fallas que overheating, pero casi el triple de costo total. Para priorizar, el riesgo debe combinar probabilidad e impacto.
 
 ### 7.4 Señales antes de la falla
 
@@ -169,7 +188,19 @@ Si el dataset fuera un paciente, el EDA es la primera consulta: tomamos signos v
 
 **Analogía:** no es lo mismo un auto que vibra al frenar que uno que calienta en subida. El síntoma orienta la causa.
 
-**Resultado observado:** *(pendiente)*
+**Resultado observado:**
+
+Promedios de las 48 h previas a falla vs. filas sin etiqueta de riesgo:
+
+| Sensor | Media pre-falla | Media sana | Δ | Δ en z |
+|---|---:|---:|---:|---:|
+| vibration | 10,44 | 6,15 | +4,29 | +1,16 |
+| temperature | 79,07 | 73,73 | +5,34 | +0,57 |
+| pressure | 11,92 | 12,20 | -0,28 | -0,45 |
+| motor_current | 48,73 | 46,01 | +2,72 | +0,40 |
+| flow_rate | 92,71 | 95,02 | -2,31 | -0,18 |
+
+Lectura: la vibración y la temperatura suben antes de fallar; presión y caudal tienden a bajar. El efecto de caudal es más débil, así que probablemente necesitemos mirar **tendencias y variabilidad**, no solo promedios.
 
 ### 7.5 El contexto operativo (la trampa clásica)
 
@@ -179,7 +210,12 @@ Si el dataset fuera un paciente, el EDA es la primera consulta: tomamos signos v
 
 **Analogía:** después de correr, tu corazón late más rápido. Eso no significa enfermedad; significa contexto.
 
-**Resultado observado:** *(pendiente)*
+**Resultado observado:**
+
+- Los scatter muestran nubes anchas: temperatura y corriente no se comparan con una sola línea recta. Hay equipos “normalmente” más calientes o más vibradores que otros.
+- El promedio por equipo confirma fuerte variabilidad entre bombas: hay equipos con vibración media ~2,3 y otros ~9,8.
+
+Lectura didáctica: no debemos preguntar “¿esta bomba vibra 10?”. La pregunta correcta es “¿esta bomba está vibrando más de lo normal para **ella**, en este contexto?”.
 
 ### 7.6 Primeras hipótesis para features
 
@@ -196,7 +232,34 @@ Si el dataset fuera un paciente, el EDA es la primera consulta: tomamos signos v
 
 **Analogía:** un detector de humo no mira “el aire en general”, mira cambios específicos que indican humo.
 
-**Resultado observado:** *(pendiente)*
+**Resultado observado (ejemplo didáctico en PUMP-001):**
+
+- Calculamos `temperature_z_eq` y `vibration_z_eq`: cuánto se aleja cada lectura del promedio histórico de **esa misma bomba**, medido en desvíos estándar.
+- En las primeras 10 filas, `temperature_z_eq` ronda -0,6 a -0,2: valores normales para esa bomba. Si un día sube a +3, no significa "temperatura alta en abstracto", significa "mucho más alta de lo que esta bomba suele tener".
+
+**Hipótesis de features para la etapa 5:**
+
+| Feature | Intuición | Por qué puede ayudar |
+|---|---|---|
+| Rolling mean/std (24h, 72h, 168h) | "promedio y temblor reciente" | captura tendencia y volatilidad |
+| Z-score por equipo | "raro para esta bomba" | normaliza la identidad del activo |
+| Delta vs. ventana previa | "cambió rápido" | detecta aceleración de degradación |
+| Horas desde último PM | "tiempo desde el último service" | el mantenimiento resetea parcialmente el desgaste |
+| Interacciones contexto × sensor | "caliente para esta carga" | evita confundir trabajo duro con falla |
+| Conteo/costo de fallas previas | "historial del equipo" | algunos equipos son más problemáticos |
+
+**Criterio importante:** todas estas features se calculan solo con pasado (`t` y antes). Si usamos información de después de `t`, el modelo hace trampa sin que nos demos cuenta (leakage).
+
+### Cierre de la etapa 4 (EDA)
+
+Lo que ya sabemos:
+
+- Los datos están limpios: 0 duplicados, ~1,56% faltantes en sensores, rangos físicamente plausibles.
+- Las fallas están repartidas en 7 tipos; el costo no sigue la frecuencia.
+- Hay señales pre-falla visibles, sobre todo en vibración y temperatura.
+- El contexto importa: una bomba no se compara con "todas", se compara con **ella misma** y con su condición de operación.
+
+Lo que sigue (T5): pasar de señales crudas a features por ventana de tiempo, respetando el orden temporal.
 
 ---
 
