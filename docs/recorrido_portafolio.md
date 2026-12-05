@@ -313,7 +313,57 @@ La primera versión descartaba las filas de calentamiento filtrando por z-score 
 
 ---
 
-## 9. Lo que todavía no vamos a afirmar
+## 9. Etapa 6 — Modelo de riesgo a 7 días (T6)
+
+### Qué hicimos
+
+Convertimos la tabla horaria de features en una tabla de **una foto por equipo-día** (21.480 filas), que es la cadencia real de la decisión: cada mañana, el planner ordena las bombas por riesgo y elige a cuáles inspeccionar. Después entrenamos tres competidores con el mismo **split temporal**:
+
+- **Calendario** (`hours_since_maintenance` solo): el rival honesto, lo que ya se sabe sin telemetría.
+- **Regresión logística** con `class_weight="balanced"`: baseline interpretable.
+- **LightGBM** con `scale_pos_weight`: modelo principal, captura interacciones y tendencias.
+
+Split: entrenamiento del 8 de enero al 31 de agosto, validación en septiembre-octubre, test en noviembre-diciembre. Las probabilidades se calibran con **Platt scaling** sobre validación, y el umbral de alerta se elige ahí maximizando F1. El bloque de test se usa una sola vez.
+
+Archivos: `src/pumpguard/model.py`, `scripts/train_model.py`, `tests/test_model.py`. El script escribe `data/processed/model_metrics.json` y `data/processed/test_predictions.parquet`.
+
+### Decisiones importantes
+
+1. **Nunca split aleatorio.** Con series temporales, mezclar filas filtra el futuro al entrenamiento. Entrenar con el pasado y testear con el futuro es la única evaluación que se parece a producción.
+2. **Una fila por día, no por hora.** Entrenar con las 8.592 horas repetiría la misma falla siete veces por día e inflaría las métricas. La foto diaria alinea datos con decisión y reduce la autocorrelación.
+3. **Métricas de decisión.** PR-AUC (clase positiva rara), precisión@5 y recall@5 calculados **día por día**, y Brier para la calibración. La accuracy queda afuera: con 3,39% de positivos, un modelo que dice "nadie falla" acierta el 96,6% y es inútil.
+4. **Calibración aparte del ranking.** Un modelo puede rankear bien y mentir en la probabilidad. Platt scaling sobre validación corrige el porcentaje que verá el dashboard sin tocar el orden.
+
+### Resultado medido (test: 3.660 equipos-día, 124 positivos, tasa base 3,39%)
+
+| Modelo | PR-AUC | Lift vs azar | Precisión@5 | Recall@5 | Brier |
+|---|---|---|---|---|---|
+| Calendario | 0,096 | 2,83× | 0,125 | 0,340 | — |
+| Logística | 0,280 | 8,26× | 0,246 | 0,592 | 0,0298 |
+| **LightGBM** | **0,657** | **19,39×** | **0,351** | **0,875** | **0,0169** |
+
+Conductores de riesgo principales del modelo (participación en la ganancia): `vibration_ma168` (8,1%), `hours_since_maintenance` (6,4%), `motor_current_ma168` (5,4%), `flow_rate_ma168` (5,4%), `temperature_ma168` (5,0%), `pressure_ma168` (4,7%).
+
+Umbrales de alerta elegidos en validación: logística 0,236; LightGBM 0,282.
+
+### Por qué importa
+
+- **Le gana al calendario, y por mucho**: PR-AUC 0,657 contra 0,096, y recall@5 0,875 contra 0,340. Esa era la pregunta central del proyecto: la telemetría aporta señal que el mantenimiento por calendario no tiene.
+- **La lista tiene costo.** Precisión@5 (0,351) es mucho mejor que precisión@10 (0,180): con ~2 fallas por día, ampliar la lista mete ruido. Elegir cuántas bombas revisar es una decisión de gestión, no un detalle técnico.
+- **El porcentaje es confiable.** Brier 0,0169 con calibración; el dashboard puede mostrar "riesgo 62%" sin que sea un número inventado.
+- **El techo honesto sigue visible.** ~4% de las fallas (4 de 95) no tienen precursor; el modelo no puede anticiparlas. El recall@5 de 0,875 es sobre las que sí muestran señal, y en datos reales bajaría.
+
+### Analogía
+
+Es el **triage de una guardia**: el médico residente no diagnostica solo; ordena a los pacientes por urgencia para que el especialista atienda primero a quien más lo necesita. El calendario es el paciente que pregunta "¿hace cuánto que no me veo?"; el modelo mira además los signos vitales.
+
+### Nota de proceso
+
+El primer intento de evaluación agrupaba todas las horas del test y calculaba precision@k sobre el total. Eso premiaba concentrar alertas en los días con más fallas y castigaba los días tranquilos. Se corrigió agrupando por día: cada jornada compite por separado, que es como se usa la lista.
+
+---
+
+## 10. Lo que todavía no vamos a afirmar
 
 Para mantener honestidad técnica:
 
@@ -324,7 +374,7 @@ Para mantener honestidad técnica:
 
 ---
 
-## 10. Glosario rápido
+## 11. Glosario rápido
 
 - **EDA:** Exploratory Data Analysis; mirar y entender los datos antes de modelar.
 - **Latent wear:** desgaste interno no observado directamente.
@@ -337,7 +387,7 @@ Para mantener honestidad técnica:
 
 ---
 
-## 11. Bitácora de ejecución
+## 12. Bitácora de ejecución
 
 | Fecha | Etapa | Acción | Resultado |
 |---|---|---|---|
@@ -345,3 +395,4 @@ Para mantener honestidad técnica:
 | 2026-05-15 | 4 | Inicio EDA en Colab | Notebook conectado; archivos cargados por el usuario; inspección inicial en curso |
 | 2026-12-05 | 4 | EDA local en Jupyter (VS Code) | Secciones 7.1–7.9; casos PUMP-024 y PUMP-059; notebook reproducible desde el repo |
 | 2026-12-05 | 5 | Ingeniería de features | 41 features causales; 515.520 filas; tests 13/13; ruff limpio |
+| 2026-12-05 | 6 | Modelo de riesgo a 7 días | PR-AUC 0,657 vs calendario 0,096; recall@5 0,875; Brier 0,017; tests 24/24; ruff limpio |

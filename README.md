@@ -55,6 +55,7 @@ a 500k-row table.
 uv sync
 uv run python scripts/generate_dataset.py --equipment 60 --months 12 --seed 20260101
 uv run python scripts/build_features.py
+uv run python scripts/train_model.py
 uv run pytest
 ```
 
@@ -70,7 +71,8 @@ plausible, and is it learnable?
 - [x] **Stage 3 — dataset validation.** Physical bounds, label balance, drift per failure mode.
 - [x] **Stage 4 — exploratory analysis.** What separates a failing pump from a hard-working one.
 - [x] **Stage 5 — feature engineering.** Operating-context normalization, trends, rolling windows.
-- [ ] **Stage 6 — risk model.** 7-day failure probability, time-based validation, PR-AUC and precision@k.
+- [x] **Stage 6 — risk model.** 7-day failure probability, time-based validation, PR-AUC and precision@k.
+  Beats the maintenance-calendar baseline by ~7x on PR-AUC.
 - [ ] **Stage 7 — explainability.** Which variables drive each asset's risk, and why.
 - [ ] **Stage 8 — dashboard.** Risk-ranked fleet, deterioration history, alerts, prioritization.
 
@@ -96,5 +98,5 @@ evaluation reports the ceiling explicitly instead of hiding it.
 
 ## Stack
 
-Python 3.14 · uv · pandas / numpy / pyarrow · pytest. Modelling and dashboard
-dependencies are added in later stages.
+Python 3.14 · uv · pandas / numpy / pyarrow · scikit-learn / LightGBM · pytest.
+Dashboard dependencies are added in a later stage.
