@@ -54,6 +54,7 @@ a 500k-row table.
 ```bash
 uv sync
 uv run python scripts/generate_dataset.py --equipment 60 --months 12 --seed 20260101
+uv run python scripts/build_features.py
 uv run pytest
 ```
 
@@ -67,8 +68,8 @@ plausible, and is it learnable?
 - [x] **Stage 1 — reference research.** How real PdM datasets are shaped.
 - [x] **Stage 2 — fleet simulation.** Latent degradation + sensor projection + maintenance policy.
 - [x] **Stage 3 — dataset validation.** Physical bounds, label balance, drift per failure mode.
-- [ ] **Stage 4 — exploratory analysis.** What separates a failing pump from a hard-working one.
-- [ ] **Stage 5 — feature engineering.** Operating-context normalization, trends, rolling windows.
+- [x] **Stage 4 — exploratory analysis.** What separates a failing pump from a hard-working one.
+- [x] **Stage 5 — feature engineering.** Operating-context normalization, trends, rolling windows.
 - [ ] **Stage 6 — risk model.** 7-day failure probability, time-based validation, PR-AUC and precision@k.
 - [ ] **Stage 7 — explainability.** Which variables drive each asset's risk, and why.
 - [ ] **Stage 8 — dashboard.** Risk-ranked fleet, deterioration history, alerts, prioritization.
@@ -76,9 +77,9 @@ plausible, and is it learnable?
 ## Design notes
 
 **Hourly data, daily decisions.** The raw telemetry is hourly because that is
-what SCADA emits. A maintenance decision is daily, so the first modelling step
-aggregates to asset-day snapshots. Keeping the raw layer intact means the
-dashboard can still drill down to the hour.
+what SCADA emits. A maintenance decision is daily, so the feature layer keeps
+the hourly grain and the risk report is aggregated per asset-day. Keeping the
+raw layer intact means the dashboard can still drill down to the hour.
 
 **Operating context is the confounder.** A pump at 72 °C under full load is
 healthy; the same pump at idle is not. Raw thresholds would flag the busiest
@@ -95,5 +96,5 @@ evaluation reports the ceiling explicitly instead of hiding it.
 
 ## Stack
 
-Python 3.12 · uv · pandas / numpy / pyarrow · pytest. Modelling and dashboard
+Python 3.14 · uv · pandas / numpy / pyarrow · pytest. Modelling and dashboard
 dependencies are added in later stages.

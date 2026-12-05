@@ -66,8 +66,8 @@ Acceptance for S6: a reproducible generator, a documented data model, and a vali
 | T1 | S6.1 | inline | done | `docs/reference_datasets.md` (C-MAPSS, MetroPT-3, AI4I 2020 + supporting refs) |
 | T2 | S2–S5, S6.2 | inline | done | `src/pumpguard/sim/*`, `scripts/generate_dataset.py`; 60 assets × 8760 h = 525,600 rows |
 | T3 | S4, S6.2 | inline | done | `data/raw/validation_report.json`; tests in `tests/test_sim.py` (6 passed) |
-| T4 | S7 | pending | pending | EDA notebook: what separates a failing pump from a hard-working one |
-| T5 | S7 | pending | pending | asset-day features normalised by operating context |
+| T4 | S7 | inline | done | `notebooks/eda_bombas.ipynb` 7.1–7.9; `docs/recorrido_portafolio.md` §7; commit `f427680` |
+| T5 | S7 | inline | done | `src/pumpguard/features.py`, `scripts/build_features.py`, `tests/test_features.py`; notebook 7.10–7.12; 41 features, 515,520 rows |
 | T6 | S1, S7 | pending | pending | 7-day risk model, time-based split, PR-AUC + precision@k |
 | T7 | S7 | pending | pending | per-asset risk drivers (SHAP or equivalent) |
 | T8 | S7 | pending | pending | dashboard: ranked fleet, history, alerts, priority recommendation |
@@ -90,3 +90,9 @@ Acceptance for S6: a reproducible generator, a documented data model, and a vali
 **L5 — Verified evidence (seed 20260101, 60 assets, 12 months).** 525,600 rows, 1.56% missing, 0 duplicate keys; 95 failures on 55 assets; 95.8% with a precursor at least 7 days early; 2,969 h downtime and USD 646k repair cost; label `failure_in_7d` positive 3.04%; median warning lead time 864 h. Tests 6/6, ruff clean.
 
 **L6 — Next step.** T4: EDA on the generated tables, then feature engineering on asset-day snapshots.
+
+**L7 — Encoding repair.** The notebook JSON stored `?` instead of accents and `ñ` (real data loss, not a terminal rendering artefact); `docs/recorrido_portafolio.md` was already clean UTF-8. Notebook rebuilt with `ensure_ascii=False` and verified by codepoint counts (`¿` 3, `ó` 26, `í` 33, `ñ` 5, `—` 3, `✓` 1) with zero U+FFFD. Commit `657484f`. Lesson: verify bytes, not console output — PowerShell renders UTF-8 as mojibake and makes correct files look broken.
+
+**L8 — T5 features delivered.** `build_features` produces 41 causal columns per asset-hour: per-asset expanding z-scores (median and IQR from a baseline shifted one row), rolling 24/72/168 h means, short-vs-long deltas, 72 h slopes from rolling sums, maintenance recency via `merge_asof`, capacity ratios, offline/missing flags and two interactions. Offline rows are flagged and excluded from the statistics instead of dropped. Bug caught during verification: the warm-up filter keyed on `temperature_z.notna()` silently removed every offline row (their z is NaN by design), so `is_offline` was all zero; fixed by filtering on within-asset row position.
+
+**L9 — Verified evidence (seed 20260101).** 525,600 → 515,520 rows (168 h warm-up per asset), 60 assets, 41 features, 3.10% positive `failure_in_7d`, build time 8.8 s. Univariate rank AUC: `vibration_z` 0.790, `hours_since_maintenance` 0.789 (Spearman 0.47 between them), `temperature_resid` 0.719; `flow_rate_z` 0.341 and `pressure_z` 0.352 fall before failure as designed. Tests 13/13 (7 new invariants, including a future-tampering leakage test), ruff clean.

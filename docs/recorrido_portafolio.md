@@ -25,8 +25,8 @@ El objetivo no es “adivinar el futuro” con magia. Es **estimar riesgo con ev
 | 1. Datos | ¿Con qué información vamos a trabajar? | Completa |
 | 2. Simulación | ¿Cómo generamos datos realistas y reproducibles? | Completa |
 | 3. Validación de datos | ¿Los datos tienen sentido físico y son aprendibles? | Completa |
-| 4. EDA | ¿Qué patrones aparecen antes de una falla? | En curso |
-| 5. Features | ¿Cómo convertimos señales crudas en señales útiles? | Pendiente |
+| 4. EDA | ¿Qué patrones aparecen antes de una falla? | Completa |
+| 5. Features | ¿Cómo convertimos señales crudas en señales útiles? | Completa |
 | 6. Modelo | ¿Podemos estimar riesgo a 7 días con evaluación honesta? | Pendiente |
 | 7. Explicabilidad | ¿Por qué el modelo marca riesgo en un equipo? | Pendiente |
 | 8. Dashboard | ¿Cómo lo ve una persona de mantenimiento? | Pendiente |
@@ -114,7 +114,7 @@ Es el control de calidad antes de mandar un producto a la góndola. No preguntam
 
 ---
 
-## 7. Etapa 4 — EDA (en curso)
+## 7. Etapa 4 — EDA (completa)
 
 El EDA es la etapa donde miramos los datos con lupa, pero sin apurarnos a modelar.
 
@@ -263,7 +263,57 @@ Lo que sigue (T5): pasar de señales crudas a features por ventana de tiempo, re
 
 ---
 
-## 8. Lo que todavía no vamos a afirmar
+## 8. Etapa 5 — Ingeniería de features (T5)
+
+### Qué hicimos
+
+Convertimos las 525.600 filas crudas (equipo × hora) en una tabla de modelado con **41 features**, calculadas todas con información del pasado únicamente:
+
+- **Z-score por equipo** (`vibration_z`, `temperature_z`, `pressure_z`, `flow_rate_z`, `motor_current_z`): cuánto se aleja la lectura de lo normal para **esa** bomba, medido en su propio rango intercuartílico.
+- **Ventanas móviles** de 24 h y 168 h por sensor, más el coeficiente de variación del caudal (`flow_cv_24`) para capturar inestabilidad.
+- **Tendencia**: `*_delta_24_168` (promedio corto menos promedio largo) y `*_slope_72` (pendiente de las últimas 72 h).
+- **Estado de operación**: `is_offline`, `offline_hours_24`, `missing_now`, `missing_rate_24`.
+- **Contexto**: `hours_since_maintenance`, `flow_ratio` y `pressure_ratio` contra el nominal del equipo, `load_proxy` (corriente relativa) y dos interacciones (`temp_z_x_load`, `vib_z_x_hours`).
+- **Estáticas**: tipo de bomba, sitio, criticidad como rango numérico.
+
+Archivos: `src/pumpguard/features.py`, `scripts/build_features.py`, `tests/test_features.py`. El script escribe `data/processed/features_hourly.parquet`.
+
+### Decisiones importantes
+
+1. **Nada mira al futuro.** Todas las estadísticas son ventanas hacia atrás. Hay un test que cambia los valores después de una hora de corte y verifica que ninguna feature anterior cambie.
+2. **La línea base excluye la lectura actual.** El promedio y el rango de referencia se calculan con ventana expandida **desplazada una hora**; si no, cada lectura se compararía consigo misma y todo parecería normal.
+3. **Las horas paradas no contaminan los promedios.** Una bomba apagada reporta caudal 0 y vibración 0; esas filas se marcan con `is_offline` y se excluyen de las estadísticas, pero la fila se conserva para que el modelo vea el estado.
+4. **Se descarta la primera semana de cada equipo**, el tiempo mínimo para que la línea base sea confiable (168 h). Quedan 515.520 filas.
+
+### Resultado medido (seed 20260101)
+
+| Feature | AUC univariado | Lectura |
+|---|---|---|
+| `vibration_z` | 0,790 | vibración rara para esa bomba = riesgo |
+| `hours_since_maintenance` | 0,789 | mucho tiempo sin service = riesgo |
+| `vib_z_x_hours` | 0,787 | interacción: vibración rara en equipo muy usado |
+| `temperature_resid` | 0,719 | temperatura por encima de su base |
+| `flow_rate_z` / `pressure_z` | 0,34 / 0,35 | bajan antes de la falla (AUC < 0,5) |
+
+3,10% de las filas tienen `failure_in_7d = 1`.
+
+### Por qué importa
+
+- El AUC univariado es solo un ranking de candidatos, no el modelo. Pero confirma que las señales que el EDA mostró a ojo ahora son **números medibles**.
+- `hours_since_maintenance` predice casi tanto como la vibración (correlación de Spearman 0,47 entre ambas). Es una advertencia honesta: parte de lo aprendible es el calendario de mantenimiento. En la etapa 6 el modelo tiene que demostrar que **le gana al calendario**, no solo a la vibración.
+- Que caudal y presión tengan AUC por debajo de 0,5 es una validación del diseño del simulador: la degradación los hace caer, tal como se especificó.
+
+### Analogía
+
+Es como pasar de mirar la radiografía cruda a mirar la radiografía **comparada con la del mismo paciente de hace un año**. El hueso roto se ve igual, pero el contraste lo hace obvio.
+
+### Nota de proceso
+
+La primera versión descartaba las filas de calentamiento filtrando por z-score nulo. Ese filtro también eliminaba todas las horas paradas (su z-score es nulo a propósito), y el síntoma fue que `is_offline` quedaba en cero. Se corrigió filtrando por posición temporal en lugar de por valor. Lección: cuando una columna "no aparece nunca", el problema suele estar en el filtro anterior.
+
+---
+
+## 9. Lo que todavía no vamos a afirmar
 
 Para mantener honestidad técnica:
 
@@ -274,7 +324,7 @@ Para mantener honestidad técnica:
 
 ---
 
-## 9. Glosario rápido
+## 10. Glosario rápido
 
 - **EDA:** Exploratory Data Analysis; mirar y entender los datos antes de modelar.
 - **Latent wear:** desgaste interno no observado directamente.
@@ -282,12 +332,16 @@ Para mantener honestidad técnica:
 - **Leakage (fuga de datos):** cuando el modelo ve información del futuro o de la respuesta.
 - **Precision@k:** de los K equipos que marqué como más riesgosos, cuántos realmente fallaban/importaban.
 - **PR-AUC:** métrica útil cuando la clase positiva es rara, como las fallas.
+- **AUC univariado:** cuánto separa una sola feature a los equipos en riesgo de los sanos (0,5 = azar).
+- **Feature causal:** feature calculada solo con información disponible hasta ese instante.
 
 ---
 
-## 10. Bitácora de ejecución
+## 11. Bitácora de ejecución
 
 | Fecha | Etapa | Acción | Resultado |
 |---|---|---|---|
 | 2026-05-15 | 1-3 | Referencias, simulador, validación | Dataset generado y validado; 6/6 tests; ruff limpio |
 | 2026-05-15 | 4 | Inicio EDA en Colab | Notebook conectado; archivos cargados por el usuario; inspección inicial en curso |
+| 2026-12-05 | 4 | EDA local en Jupyter (VS Code) | Secciones 7.1–7.9; casos PUMP-024 y PUMP-059; notebook reproducible desde el repo |
+| 2026-12-05 | 5 | Ingeniería de features | 41 features causales; 515.520 filas; tests 13/13; ruff limpio |
