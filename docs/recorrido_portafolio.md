@@ -27,9 +27,9 @@ El objetivo no es “adivinar el futuro” con magia. Es **estimar riesgo con ev
 | 3. Validación de datos | ¿Los datos tienen sentido físico y son aprendibles? | Completa |
 | 4. EDA | ¿Qué patrones aparecen antes de una falla? | Completa |
 | 5. Features | ¿Cómo convertimos señales crudas en señales útiles? | Completa |
-| 6. Modelo | ¿Podemos estimar riesgo a 7 días con evaluación honesta? | Pendiente |
-| 7. Explicabilidad | ¿Por qué el modelo marca riesgo en un equipo? | Pendiente |
-| 8. Dashboard | ¿Cómo lo ve una persona de mantenimiento? | Pendiente |
+| 6. Modelo | ¿Podemos estimar riesgo a 7 días con evaluación honesta? | Completa |
+| 7. Explicabilidad | ¿Por qué el modelo marca riesgo en un equipo? | Completa |
+| 8. Dashboard | ¿Cómo lo ve una persona de mantenimiento? | Completa |
 
 ---
 
@@ -408,7 +408,62 @@ Es el médico que no solo dice "usted está en riesgo alto", sino que señala lo
 
 ---
 
-## 11. Lo que todavía no vamos a afirmar
+## 11. Etapa 8 — Dashboard de mantenimiento (T8)
+
+### Qué hicimos
+
+Tres piezas separadas por responsabilidad:
+
+1. `src/pumpguard/dashboard.py` — funciones puras y testeables que deciden qué se muestra: rankear la flota del día, marcar alertas contra el umbral, convertir riesgo en orden de prioridad y recortar la historia de un equipo.
+2. `scripts/build_dashboard_data.py` — entrena y calibra el mismo LightGBM de la etapa 6, puntúa el bloque de test, calcula las explicaciones y materializa cinco archivos chicos en `data/processed/dashboard/`.
+3. `app.py` — dashboard Streamlit que solo lee esos archivos. Se corre con `uv run streamlit run app.py`.
+
+### Qué se ve
+
+- **Lista priorizada** con riesgo a 7 días, criticidad, alerta y los dos conductores principales de cada equipo.
+- **Recomendación de intervención**: los primeros cinco equipos explicados en lenguaje de taller.
+- **Alertas** del día contra el umbral operativo (0,282, elegido por F1 en validación).
+- **Detalle por equipo**: empujones TreeSHAP, historia del riesgo, sensores normalizados contra la propia línea base, horas sin mantenimiento y eventos de mantenimiento/falla.
+- **Vista de flota**: distribución de riesgo, alertas por sitio y criticidad, y la historia de riesgo de los ocho equipos más riesgosos.
+
+### Decisiones importantes
+
+1. **La app no entrena.** Interactuar con filtros no puede cambiar el modelo ni tardar minutos; el script precomputa y la app solo renderiza.
+2. **La prioridad es política, no modelo.** `priority_score = riesgo_7d × peso_criticidad` (A = 1,5, B = 1,0, C = 0,6). Los pesos están visibles en un diccionario para que un planner los discuta y los cambie. El riesgo sigue siendo del modelo; la criticidad es del negocio.
+3. **Solo datos no vistos.** El tablero puntúa el bloque de test (nov–dic), nunca el entrenamiento, para no mostrar una performance inflada.
+4. **Riesgo calibrado y explicación cruda, separados.** El número grande es probabilidad calibrada; los empujones son log-odds. La calibración es monótona, así que el orden se mantiene.
+5. **Funciones puras testeadas.** El orden, el umbral inclusivo, la política de criticidad y la ventana de historia se testean sin levantar Streamlit.
+
+### Resultado medido (31/12/2025, último día del test)
+
+| Prioridad | Equipo | Sitio | Crit. | Riesgo 7d | Score |
+|---|---|---|---|---|---|
+| 1 | PUMP-053 | Central Station | A | 65,0% | 0,976 |
+| 2 | PUMP-042 | South Plant | A | 15,4% | 0,231 |
+| 3 | PUMP-026 | Central Station | B | 4,8% | 0,048 |
+| 4 | PUMP-030 | Central Station | A | 2,6% | 0,038 |
+| 5 | PUMP-021 | South Plant | B | 1,2% | 0,012 |
+
+El día tiene **una sola alerta** (PUMP-053) sobre 60 equipos; el riesgo medio de la flota es 1,7%. El orden de prioridad no es idéntico al de riesgo puro: PUMP-047 (criticidad A) sube del puesto 10 al 6, que es exactamente lo que busca la política.
+
+Para PUMP-053 el tablero resume: `Vibration (7-day avg) 17.1 (+8.11) · Vibration (24 h avg) 16.2 (+3.88) · Hours since maintenance 1,427 (+1.77)`.
+
+### Por qué importa
+
+- Cierra S7 completo: equipos ordenados, riesgo a 7 días, variables explicativas, histórico, alertas y recomendación.
+- El proyecto deja de ser un notebook y pasa a ser una herramienta que un planner puede abrir un lunes a la mañana.
+- La separación datos/app permite mostrar el mismo tablero con otro umbral o con otra política de criticidad sin reentrenar.
+
+### Límites
+
+- **Datos sintéticos.** El tablero demuestra el flujo completo; en producción habría que conectar SCADA/CMMS reales y revalidar.
+- **Un solo umbral global.** Costos distintos por sitio o tipo de bomba pedirían umbrales por segmento.
+- **La criticidad es estática.** No considera producción del día, stock de repuestos ni disponibilidad de brigadas.
+- **Streamlit es local.** Para compartirlo hace falta correrlo o desplegarlo; no es un servicio con autenticación.
+
+---
+
+## 12. Lo que todavía no vamos a afirmar
 
 Para mantener honestidad técnica:
 
@@ -419,7 +474,7 @@ Para mantener honestidad técnica:
 
 ---
 
-## 12. Glosario rápido
+## 13. Glosario rápido
 
 - **EDA:** Exploratory Data Analysis; mirar y entender los datos antes de modelar.
 - **Latent wear:** desgaste interno no observado directamente.
@@ -432,7 +487,7 @@ Para mantener honestidad técnica:
 
 ---
 
-## 13. Bitácora de ejecución
+## 14. Bitácora de ejecución
 
 | Fecha | Etapa | Acción | Resultado |
 |---|---|---|---|
@@ -442,3 +497,4 @@ Para mantener honestidad técnica:
 | 2026-12-05 | 5 | Ingeniería de features | 41 features causales; 515.520 filas; tests 13/13; ruff limpio |
 | 2026-12-05 | 6 | Modelo de riesgo a 7 días | PR-AUC 0,657 vs calendario 0,096; recall@5 0,875; Brier 0,017; tests 24/24; ruff limpio |
 | 2026-12-06 | 7 | Explicabilidad por equipo | TreeSHAP nativo; reconstrucción exacta del score; `risk_explanations.json`; tests 28/28; ruff limpio |
+| 2026-12-06 | 8 | Dashboard de mantenimiento | Streamlit + Altair; 60 equipos, 61 días, 1 alerta el 31/12; datos precomputados; tests 45/45; ruff limpio |

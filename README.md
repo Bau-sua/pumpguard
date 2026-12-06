@@ -57,12 +57,32 @@ uv run python scripts/generate_dataset.py --equipment 60 --months 12 --seed 2026
 uv run python scripts/build_features.py
 uv run python scripts/train_model.py
 uv run python scripts/explain_risk.py --top-assets 5
+uv run python scripts/build_dashboard_data.py
+uv run streamlit run app.py
 uv run pytest
 ```
 
 Outputs land in `data/raw/` (git-ignored — the dataset is reproducible from the
 seed) along with `validation_report.json`, which answers: is this fleet
 plausible, and is it learnable?
+
+## Dashboard
+
+The Streamlit app reads precomputed artifacts, so filtering never retrains the
+model. Three views:
+
+- **Priority list** — the fleet ordered by `risk_7d × criticality weight`
+  (A = 1.5, B = 1.0, C = 0.6), with the two strongest TreeSHAP drivers per
+  asset and the day's alert list.
+- **Asset detail** — risk history, driver pushes, sensor degradation
+  normalised against the asset's own baseline, maintenance recency and the
+  maintenance/failure events inside the window.
+- **Fleet view** — risk distribution, alerts by site and criticality, and the
+  risk history of the day's eight riskiest assets.
+
+The priority weights are an explicit business policy in
+`src/pumpguard/dashboard.py`, not a model output. The risk number is the
+calibrated probability; the drivers explain the model's raw score.
 
 ## Roadmap
 
@@ -76,7 +96,7 @@ plausible, and is it learnable?
   Beats the maintenance-calendar baseline by ~7x on PR-AUC.
 - [x] **Stage 7 — explainability.** Which variables drive each asset's risk, and why.
   Exact TreeSHAP contributions from LightGBM, no extra dependency.
-- [ ] **Stage 8 — dashboard.** Risk-ranked fleet, deterioration history, alerts, prioritization.
+- [x] **Stage 8 — dashboard.** Streamlit app: risk-ranked fleet, deterioration history, alerts, prioritization.
 
 ## Design notes
 
@@ -105,5 +125,5 @@ probability as the risk number and these signed contributions as the "why".
 
 ## Stack
 
-Python 3.14 · uv · pandas / numpy / pyarrow · scikit-learn / LightGBM · pytest.
-Dashboard dependencies are added in a later stage.
+Python 3.14 · uv · pandas / numpy / pyarrow · scikit-learn / LightGBM ·
+Streamlit / Altair · pytest.

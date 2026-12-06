@@ -10,6 +10,7 @@ dependencies = [
     "pandas>=2.2",
     "pyarrow>=17.0",
     "scikit-learn>=1.9.1",
+    "streamlit>=1.68.0",
 ]
 
 [dependency-groups]
