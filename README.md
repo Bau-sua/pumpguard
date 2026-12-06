@@ -56,6 +56,7 @@ uv sync
 uv run python scripts/generate_dataset.py --equipment 60 --months 12 --seed 20260101
 uv run python scripts/build_features.py
 uv run python scripts/train_model.py
+uv run python scripts/explain_risk.py --top-assets 5
 uv run pytest
 ```
 
@@ -73,7 +74,8 @@ plausible, and is it learnable?
 - [x] **Stage 5 — feature engineering.** Operating-context normalization, trends, rolling windows.
 - [x] **Stage 6 — risk model.** 7-day failure probability, time-based validation, PR-AUC and precision@k.
   Beats the maintenance-calendar baseline by ~7x on PR-AUC.
-- [ ] **Stage 7 — explainability.** Which variables drive each asset's risk, and why.
+- [x] **Stage 7 — explainability.** Which variables drive each asset's risk, and why.
+  Exact TreeSHAP contributions from LightGBM, no extra dependency.
 - [ ] **Stage 8 — dashboard.** Risk-ranked fleet, deterioration history, alerts, prioritization.
 
 ## Design notes
@@ -95,6 +97,11 @@ only formulation in which the prediction is actionable.
 **The ceiling is real.** About 7% of the fleet fails suddenly, with no usable
 precursor. Any recall above that ceiling on those assets would be luck. The
 evaluation reports the ceiling explicitly instead of hiding it.
+
+**Explanations add up.** Per-asset risk drivers are exact TreeSHAP contributions
+from LightGBM (`pred_contrib=True`), so each feature's push plus the base value
+reconstructs the model's raw score. The dashboard shows the calibrated
+probability as the risk number and these signed contributions as the "why".
 
 ## Stack
 

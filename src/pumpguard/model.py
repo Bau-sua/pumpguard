@@ -14,6 +14,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from lightgbm import LGBMClassifier
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.frozen import FrozenEstimator
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, brier_score_loss
@@ -231,3 +233,47 @@ def snapshot_matrix(
 def available_features(snapshots: pd.DataFrame) -> list[str]:
     """Feature columns present in the snapshot frame."""
     return feature_columns(snapshots)
+
+
+def fit_models(
+    parts: dict[str, pd.DataFrame],
+    feature_names: list[str],
+    *,
+    seed: int = 0,
+) -> dict[str, object]:
+    """Fit the two learned competitors and calibrate them on validation.
+
+    Returns the matrices, raw models, calibrated models and the validation
+    thresholds, so training, evaluation and explanation share one code path.
+    """
+    X = {name: snapshot_matrix(part, feature_names)[0] for name, part in parts.items()}
+    y = {name: snapshot_matrix(part, feature_names)[1] for name, part in parts.items()}
+    train_rate = float(y["train"].mean())
+
+    raw_models = {
+        "logistic": build_logistic(seed=seed),
+        "lightgbm": build_gradient_boosting(
+            seed=seed, scale_pos_weight=(1 - train_rate) / max(train_rate, 1e-6)
+        ),
+    }
+    calibrated: dict[str, CalibratedClassifierCV] = {}
+    thresholds: dict[str, float] = {}
+
+    for name, model in raw_models.items():
+        model.fit(X["train"], y["train"])
+        model_calibrated = CalibratedClassifierCV(
+            FrozenEstimator(model), method="sigmoid"
+        ).fit(X["val"], y["val"])
+        calibrated[name] = model_calibrated
+        thresholds[name] = float(
+            choose_threshold(y["val"], model_calibrated.predict_proba(X["val"])[:, 1])
+        )
+
+    return {
+        "X": X,
+        "y": y,
+        "raw": raw_models,
+        "calibrated": calibrated,
+        "thresholds": thresholds,
+        "train_rate": train_rate,
+    }

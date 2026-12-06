@@ -22,18 +22,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from sklearn.calibration import CalibratedClassifierCV
-from sklearn.frozen import FrozenEstimator
 
 from pumpguard.model import (
     TARGET_COLUMN,
     available_features,
-    build_gradient_boosting,
-    build_logistic,
     calendar_score,
-    choose_threshold,
     daily_snapshots,
     evaluate,
-    snapshot_matrix,
+    fit_models,
     temporal_split,
 )
 
@@ -70,26 +66,19 @@ def main() -> None:
         train_end=args.train_end,
         val_end=args.val_end,
     )
-    X = {name: snapshot_matrix(part, feature_names)[0] for name, part in parts.items()}
-    y = {name: snapshot_matrix(part, feature_names)[1] for name, part in parts.items()}
     days = {name: parts[name]["_snapshot_date"].reset_index(drop=True) for name in parts}
+    fitted = fit_models(parts, feature_names, seed=args.seed)
+    X = fitted["X"]
+    y = fitted["y"]
+    calibrated_models = fitted["calibrated"]
 
     print(f"snapshots: {len(snapshots):,}  features: {len(feature_names)}")
     for name in ("train", "val", "test"):
         rate = y[name].mean() if len(y[name]) else float("nan")
         print(f"  {name:5s}: {len(y[name]):6,} rows  {int(y[name].sum()):3d} positives  {rate:.2%}")
 
-    train_rate = float(y["train"].mean())
-    models: dict[str, object] = {
-        "calendar": None,
-        "logistic": build_logistic(seed=args.seed),
-        "lightgbm": build_gradient_boosting(
-            seed=args.seed, scale_pos_weight=(1 - train_rate) / max(train_rate, 1e-6)
-        ),
-    }
-
     results: dict[str, dict] = {}
-    thresholds: dict[str, float] = {}
+    thresholds: dict[str, float] = fitted["thresholds"]
     test_scores: dict[str, np.ndarray] = {}
 
     # The calendar rival is not fitted; it ranks directly.
@@ -99,17 +88,7 @@ def main() -> None:
     )
 
     for name in ("logistic", "lightgbm"):
-        model = models[name]
-        model.fit(X["train"], y["train"])  # type: ignore[union-attr]
-
-        calibrated = CalibratedClassifierCV(
-            FrozenEstimator(model), method="sigmoid"
-        ).fit(X["val"], y["val"])
-
-        val_scores = calibrated.predict_proba(X["val"])[:, 1]
-        threshold = choose_threshold(y["val"], val_scores)
-        thresholds[name] = float(threshold)
-
+        calibrated = calibrated_models[name]
         test_scores[name] = calibrated.predict_proba(X["test"])[:, 1]
         results[name] = evaluate(
             y["test"], test_scores[name], days=days["test"], probabilities=True

@@ -363,7 +363,52 @@ El primer intento de evaluación agrupaba todas las horas del test y calculaba p
 
 ---
 
-## 10. Lo que todavía no vamos a afirmar
+## 10. Etapa 7 — Explicabilidad por equipo (T7)
+
+### Qué hicimos
+
+Agregamos la capa que responde **por qué** el modelo marcó a una bomba: `src/pumpguard/explain.py` calcula las contribuciones exactas de cada feature al score usando TreeSHAP nativo de LightGBM (`pred_contrib=True`). Para cada equipo-día se obtiene un empujón con signo, y la suma de todos los empujones más el valor base reconstruye el score crudo del modelo.
+
+También agregamos `scripts/explain_risk.py`, que elige un día del bloque de test, rankea las bombas por riesgo y escribe `data/processed/risk_explanations.json` con los conductores de cada una. La lógica de entrenamiento se extrajo a `fit_models()` para que la evaluación y la explicación usen exactamente el mismo modelo.
+
+### Decisiones importantes
+
+1. **Contribuciones nativas, sin dependencia extra.** LightGBM ya implementa TreeSHAP exacto para árboles; sumar `shap` habría agregado peso sin mejorar la fidelidad.
+2. **Se explica el modelo crudo, no la probabilidad calibrada.** La calibración es monótona, así que el orden y el signo de los empujones no cambian; el dashboard muestra el porcentaje calibrado por separado.
+3. **Empujones positivos para accionar.** Para la lista de prioridades mostramos solo las features que **suben** el riesgo; los empujones negativos también existen, pero no ayudan a decidir a quién revisar primero.
+4. **La explicación es del modelo, no del mundo.** Si el modelo aprendió un atajo, la contribución lo muestra con honestidad.
+
+### Resultado medido (ejemplo: 31/12/2025)
+
+| Equipo | Riesgo 7d | Conductor principal | Valor | Contribución |
+|---|---|---|---|---|
+| PUMP-053 | 65,0% | `vibration_ma168` | 17,11 | +8,106 |
+| PUMP-053 | 65,0% | `vibration_ma24` | 16,15 | +3,878 |
+| PUMP-053 | 65,0% | `hours_since_maintenance` | 1.427 h | +1,773 |
+| PUMP-042 | 15,4% | `motor_current_ma168` | 54,16 | +1,829 |
+| PUMP-026 | 4,8% | `flow_rate_ma168` | 91,85 | +1,541 |
+
+La reconstrucción del score tiene un error máximo de 8,5 × 10⁻¹⁴, verificado por test: la explicación no es una aproximación, es exactamente lo que hizo el modelo.
+
+### Por qué importa
+
+- Cubre el entregable pendiente de S7: **"principales variables que explican el riesgo"**.
+- Un planner no puede accionar un número sin motivo. "PUMP-053, 65%, vibración sostenida altísima y 1.427 h sin service" sí se puede convertir en una orden de trabajo.
+- La explicación también sirve para auditar el modelo: si un día empuja por una variable sin sentido operativo, hay que investigar.
+
+### Analogía
+
+Es el médico que no solo dice "usted está en riesgo alto", sino que señala los tres análisis que dispararon la alarma. El paciente (el planner) puede discutir el diagnóstico y decidir el tratamiento.
+
+### Límites
+
+- **Asociación, no causalidad.** En el simulador la vibración *causa* el desgaste; en datos reales habría que validarlo con mantenimiento.
+- **Log-odds no es probabilidad.** Un empujón de +8 no significa "+8%". El porcentaje calibrado va aparte.
+- **La explicación hereda los sesgos del modelo.** No es una auditoría independiente del mundo.
+
+---
+
+## 11. Lo que todavía no vamos a afirmar
 
 Para mantener honestidad técnica:
 
@@ -374,7 +419,7 @@ Para mantener honestidad técnica:
 
 ---
 
-## 11. Glosario rápido
+## 12. Glosario rápido
 
 - **EDA:** Exploratory Data Analysis; mirar y entender los datos antes de modelar.
 - **Latent wear:** desgaste interno no observado directamente.
@@ -387,7 +432,7 @@ Para mantener honestidad técnica:
 
 ---
 
-## 12. Bitácora de ejecución
+## 13. Bitácora de ejecución
 
 | Fecha | Etapa | Acción | Resultado |
 |---|---|---|---|
@@ -396,3 +441,4 @@ Para mantener honestidad técnica:
 | 2026-12-05 | 4 | EDA local en Jupyter (VS Code) | Secciones 7.1–7.9; casos PUMP-024 y PUMP-059; notebook reproducible desde el repo |
 | 2026-12-05 | 5 | Ingeniería de features | 41 features causales; 515.520 filas; tests 13/13; ruff limpio |
 | 2026-12-05 | 6 | Modelo de riesgo a 7 días | PR-AUC 0,657 vs calendario 0,096; recall@5 0,875; Brier 0,017; tests 24/24; ruff limpio |
+| 2026-12-06 | 7 | Explicabilidad por equipo | TreeSHAP nativo; reconstrucción exacta del score; `risk_explanations.json`; tests 28/28; ruff limpio |
