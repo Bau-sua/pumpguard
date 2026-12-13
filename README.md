@@ -9,6 +9,8 @@ written down.
 
 The fleet, the sensors and the failures are synthetic. The engineering is not.
 
+![PumpGuard dashboard: the fleet ranked by 7-day failure risk](docs/img/dashboard-priority.png)
+
 ---
 
 ## Why synthetic data
@@ -84,6 +86,33 @@ The priority weights are an explicit business policy in
 `src/pumpguard/dashboard.py`, not a model output. The risk number is the
 calibrated probability; the drivers explain the model's raw score.
 
+<details>
+<summary>More screenshots</summary>
+
+![Asset detail: drivers, risk history and maintenance recency](docs/img/dashboard-asset.png)
+
+![Sensor degradation normalised against the asset's own baseline](docs/img/dashboard-degradation.png)
+
+![Fleet view: risk distribution and alerts by site](docs/img/dashboard-fleet.png)
+
+</details>
+
+### Deploying the app
+
+The repository ships the small dashboard artifacts in
+`data/processed/dashboard/`, so a host only needs `requirements.txt` — it never
+regenerates the dataset or retrains the model. On Streamlit Community Cloud:
+
+1. point the app at `app.py` in the repository root;
+2. pick Python 3.14 (fall back to 3.13 if it is not listed);
+3. no secrets are required.
+
+To rebuild the artifacts locally after changing the model or the policy:
+
+```bash
+uv run python scripts/build_dashboard_data.py
+```
+
 ## Roadmap
 
 - [x] **Stage 0 — framing.** Operational question, data requirements, data model.
@@ -127,3 +156,7 @@ probability as the risk number and these signed contributions as the "why".
 
 Python 3.14 · uv · pandas / numpy / pyarrow · scikit-learn / LightGBM ·
 Streamlit / Altair · pytest.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
