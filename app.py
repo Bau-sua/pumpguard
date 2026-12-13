@@ -13,7 +13,14 @@ retrains a model:
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
+
+# Streamlit Community Cloud installs only `requirements.txt`, so the local
+# package is imported straight from the source tree instead of being installed.
+SOURCE_DIR = Path(__file__).resolve().parent / "src"
+if str(SOURCE_DIR) not in sys.path:
+    sys.path.insert(0, str(SOURCE_DIR))
 
 import altair as alt
 import pandas as pd

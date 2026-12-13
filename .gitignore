@@ -1,7 +1,11 @@
 # Generated data is reproducible from the seed and the generator script.
+# The dashboard artifacts are the exception: the deployed app only renders
+# them, so they are committed and rebuilt by scripts/build_dashboard_data.py.
 data/raw/
 data/interim/
-data/processed/
+data/processed/*
+!data/processed/dashboard/
+!data/processed/dashboard/**
 
 # Python
 __pycache__/

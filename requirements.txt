@@ -1,0 +1,10 @@
+# Runtime dependencies of the deployed dashboard only.
+#
+# The app reads precomputed artifacts from data/processed/dashboard/, so the
+# deploy host never trains a model and therefore does not need LightGBM,
+# scikit-learn, matplotlib or the simulator. Local development uses uv and
+# pyproject.toml instead of this file.
+streamlit==1.68.0
+altair==6.3.0
+pandas==3.1.2
+pyarrow==26.0.1
