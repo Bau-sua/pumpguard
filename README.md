@@ -1,5 +1,7 @@
 # PumpGuard
 
+[![Live demo](https://img.shields.io/badge/live_demo-pumpguard.streamlit.app-d1495b)](https://pumpguard.streamlit.app/)
+
 > Can we tell which pumps will fail in the next 7 days, and in what order should
 > maintenance intervene?
 
@@ -99,9 +101,10 @@ calibrated probability; the drivers explain the model's raw score.
 
 ### Deploying the app
 
-The repository ships the small dashboard artifacts in
-`data/processed/dashboard/`, so a host only needs `requirements.txt` — it never
-regenerates the dataset or retrains the model. On Streamlit Community Cloud:
+Live at **https://pumpguard.streamlit.app**. The repository ships the small
+dashboard artifacts in `data/processed/dashboard/`, so a host only needs
+`requirements.txt` — it never regenerates the dataset or retrains the model. On
+Streamlit Community Cloud:
 
 1. point the app at `app.py` in the repository root;
 2. pick Python 3.14 (fall back to 3.13 if it is not listed);
