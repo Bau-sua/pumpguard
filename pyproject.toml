@@ -17,6 +17,7 @@ dependencies = [
 dev = [
     "ipykernel>=6.29",
     "matplotlib>=3.9",
+    "nbclient>=0.11.0",
     "playwright>=1.66.0",
     "pytest>=8.2",
     "ruff>=0.6",
