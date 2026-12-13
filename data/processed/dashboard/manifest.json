@@ -1,0 +1,35 @@
+{
+  "generated_by": "scripts/build_dashboard_data.py",
+  "model": "lightgbm",
+  "horizon_days": 7,
+  "threshold": 0.2818,
+  "test_start": "2025-11-01",
+  "test_end": "2025-12-31",
+  "history_start": "2025-09-03",
+  "history_end": "2025-12-31",
+  "assets": 60,
+  "scored_days": 61,
+  "drivers_per_asset_day": 5,
+  "evaluation": {
+    "calendar": {
+      "pr_auc": 0.09591833538655502,
+      "pr_auc_lift": 2.831137963828963,
+      "precision_at_5": 0.12459016393442623,
+      "recall_at_5": 0.34
+    },
+    "logistic": {
+      "pr_auc": 0.27975886068169004,
+      "pr_auc_lift": 8.25739862979827,
+      "precision_at_5": 0.2459016393442623,
+      "recall_at_5": 0.5916666666666667,
+      "brier": 0.02982062414161823
+    },
+    "lightgbm": {
+      "pr_auc": 0.6569838276941278,
+      "pr_auc_lift": 19.391619430326678,
+      "precision_at_5": 0.3508196721311475,
+      "recall_at_5": 0.875,
+      "brier": 0.01685683849498473
+    }
+  }
+}
